@@ -1,0 +1,17 @@
+name: ERV
+version: '${version}'
+main: com.eaglercraftranked.erv.Erv
+api-version: '1.21'
+description: EaglercraftRankedVoicechat, lets Eaglercraft Ranked players talk with everyone on Simple Voice Chat.
+authors: [starified]
+website: https://eaglercraftranked.com
+depend: [voicechat]
+commands:
+  erv:
+    description: Shows who is in voice chat from Eaglercraft Ranked.
+    usage: /erv
+    permission: erv.admin
+permissions:
+  erv.admin:
+    description: Use /erv.
+    default: op
