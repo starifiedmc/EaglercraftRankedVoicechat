@@ -8,7 +8,7 @@ Paper 1.21 - 1.21.11 and 26.x, Java 21 or newer. Players need Eaglercraft Ranked
 ## Install
 
 1. Install Simple Voice Chat and make sure it works.
-2. Put the ERV jar in `plugins` and restart.
+2. Download the ERV jar from [Releases](https://github.com/starifiedmc/EaglercraftRankedVoicechat/releases), put it in `plugins` and restart.
 
 No config and no extra port. Works behind Velocity, BungeeCord and EaglercraftX.
 
