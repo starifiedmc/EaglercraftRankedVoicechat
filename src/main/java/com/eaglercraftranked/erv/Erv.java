@@ -23,10 +23,19 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+
 import de.maxhenkel.voicechat.api.BukkitVoicechatService;
 import de.maxhenkel.voicechat.api.VoicechatPlugin;
 import de.maxhenkel.voicechat.api.VoicechatServerApi;
+import de.maxhenkel.voicechat.api.events.CreateGroupEvent;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
+import de.maxhenkel.voicechat.api.events.JoinGroupEvent;
+import de.maxhenkel.voicechat.api.events.LeaveGroupEvent;
+import de.maxhenkel.voicechat.api.events.RemoveGroupEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStartedEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStoppedEvent;
 
@@ -42,6 +51,10 @@ public final class Erv extends JavaPlugin implements Listener, PluginMessageList
 	private volatile VoicechatServerApi api;
 	// Bukkit.getEntity only works on the main thread
 	private final Map<UUID, Tracked> tracked = new ConcurrentHashMap<>();
+
+	private final Groups groups = new Groups(this);
+	private volatile boolean groupsChanged;
+	private int groupsAt;
 
 	private static final class Tracked {
 		volatile Location at;
@@ -62,7 +75,10 @@ public final class Erv extends JavaPlugin implements Listener, PluginMessageList
 			return t;
 		});
 		thread.scheduleWithFixedDelay(this::tick, 100, 100, TimeUnit.MILLISECONDS);
-		getServer().getScheduler().runTaskTimer(this, this::track, 2, 2);
+		getServer().getScheduler().runTaskTimer(this, () -> {
+			track();
+			groups();
+		}, 2, 2);
 		getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
 		getServer().getMessenger().registerIncomingPluginChannel(this, CHANNEL, this);
 		getServer().getPluginManager().registerEvents(this, this);
@@ -99,6 +115,11 @@ public final class Erv extends JavaPlugin implements Listener, PluginMessageList
 				}
 			}
 		});
+		// fired before the change is applied
+		events.registerEvent(CreateGroupEvent.class, e -> groupsChanged = true);
+		events.registerEvent(JoinGroupEvent.class, e -> groupsChanged = true);
+		events.registerEvent(LeaveGroupEvent.class, e -> groupsChanged = true);
+		events.registerEvent(RemoveGroupEvent.class, e -> groupsChanged = true);
 		events.registerEvent(VoicechatServerStoppedEvent.class, e -> {
 			api = null;
 			for (UUID id : sessions.keySet()) {
@@ -128,17 +149,59 @@ public final class Erv extends JavaPlugin implements Listener, PluginMessageList
 		if (message[0] != 0) {
 			return;
 		}
-		switch (new String(message, 1, message.length - 1, StandardCharsets.UTF_8)) {
-			case "{\"t\":\"who\"}" -> {
+		JsonObject o;
+		try {
+			JsonElement e = JsonParser.parseString(new String(message, 1, message.length - 1, StandardCharsets.UTF_8));
+			if (!e.isJsonObject()) {
+				return;
+			}
+			o = e.getAsJsonObject();
+		} catch (JsonParseException e) {
+			return;
+		}
+		switch (string(o, "t")) {
+			case "who" -> {
 				clients.computeIfAbsent(player.getUniqueId(), u -> Long.toHexString(UUID.randomUUID().getMostSignificantBits()));
 				announce(player);
 			}
-			case "{\"t\":\"join\"}" -> join(player);
-			case "{\"t\":\"leave\"}" -> leave(player.getUniqueId(), api);
-			case "{\"t\":\"ping\"}" -> text(player, "{\"t\":\"pong\"}");
+			case "join" -> join(player);
+			case "leave" -> leave(player.getUniqueId(), api);
+			case "ping" -> text(player, "{\"t\":\"pong\"}");
+			case "group-new", "group-join", "group-leave" -> group(player, o);
 			default -> {
 			}
 		}
+	}
+
+	private static String string(JsonObject o, String key) {
+		JsonElement e = o.get(key);
+		return e != null && e.isJsonPrimitive() ? e.getAsString() : "";
+	}
+
+	private void group(Player p, JsonObject o) {
+		VoicechatServerApi a = api;
+		Session s = sessions.get(p.getUniqueId());
+		if (a == null || s == null) {
+			return;
+		}
+		String problem = null;
+		switch (string(o, "t")) {
+			case "group-new" -> problem = groups.create(a, p, string(o, "n"), string(o, "p"), string(o, "y"));
+			case "group-join" -> problem = groups.join(a, p, string(o, "id"), string(o, "p"));
+			default -> groups.leave(a, p);
+		}
+		groups.update(a, sessions.values());
+		text(p, problem == null ? "{\"t\":\"group\"}" : "{\"t\":\"group\",\"e\":\"" + problem + "\"}");
+	}
+
+	private void groups() {
+		VoicechatServerApi a = api;
+		if (a == null || sessions.isEmpty() || !groupsChanged && ++groupsAt < 10) {
+			return;
+		}
+		groupsChanged = false;
+		groupsAt = 0;
+		groups.update(a, sessions.values());
 	}
 
 	private void announce(Player p) {
@@ -157,6 +220,7 @@ public final class Erv extends JavaPlugin implements Listener, PluginMessageList
 		Session s = Session.open(this, a, p);
 		if (s != null) {
 			sessions.put(p.getUniqueId(), s);
+			groupsChanged = true;
 		}
 	}
 
@@ -171,6 +235,7 @@ public final class Erv extends JavaPlugin implements Listener, PluginMessageList
 	public void onQuit(PlayerQuitEvent e) {
 		leave(e.getPlayer().getUniqueId(), api);
 		clients.remove(e.getPlayer().getUniqueId());
+		groups.quit(e.getPlayer().getUniqueId());
 	}
 
 	private void tick() {

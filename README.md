@@ -15,13 +15,13 @@ No config and no extra port. Works behind Velocity, BungeeCord and EaglercraftX.
 ## Features
 
 - Proximity voice both ways, using the range set in Simple Voice Chat
+- Groups: list, create, join (with password) and leave. Follows `enable_groups` and `voicechat.groups`
 - Uses the `voicechat.speak` and `voicechat.listen` permissions
 - Also plays sounds other plugins send through Simple Voice Chat at a location or on an entity
 - `/erv` lists who is in voice chat (permission `erv.admin`)
 
 ## Known issues
 
-- Groups can't be made or joined from the Eaglercraft Ranked client yet
 - Sounds sent to a single player (static channels) aren't heard
 - Plugins that cancel `SoundPacketEvent` for one listener don't affect Eaglercraft Ranked players
 

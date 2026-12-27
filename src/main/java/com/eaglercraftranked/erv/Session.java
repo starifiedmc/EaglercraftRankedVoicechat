@@ -43,6 +43,7 @@ final class Session {
 
 	private final Map<UUID, Peer> peers = new HashMap<>();
 	private int nextIndex;
+	private String groups = "";
 
 	private static final class Peer {
 		int index;
@@ -86,6 +87,13 @@ final class Session {
 		VoicechatConnection c = api.getConnectionOf(player.getUniqueId());
 		if (c != null) {
 			c.setConnected(false);
+		}
+	}
+
+	void groups(String json) {
+		if (!json.equals(groups)) {
+			groups = json;
+			erv.text(player, json);
 		}
 	}
 
